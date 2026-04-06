@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rnpdno-extractor"
+version = "0.1.0"
+description = "Extractor RNPDNO con persistencia SQLite e imágenes base64."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "python-dotenv>=1.0.1",
+  "requests>=2.32.0",
+  "pycryptodome>=3.20.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

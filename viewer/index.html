@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>RNPDNO Viewer</title>
+    <style>
+      :root {
+        --bg: #f4f7fa;
+        --panel: #ffffff;
+        --line: #d8e0e8;
+        --text: #12202f;
+        --muted: #4e647a;
+        --accent: #0d4f8b;
+        --chip: #e8f1f8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: linear-gradient(160deg, #eef4fa, #f7fbff);
+        color: var(--text);
+        font-family: "Segoe UI", system-ui, sans-serif;
+      }
+      .wrap { max-width: 1400px; margin: 0 auto; padding: 16px; }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(15, 36, 58, 0.06);
+      }
+      .toolbar {
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      .filters-grid {
+        display: grid;
+        grid-template-columns: 1.5fr repeat(5, 1fr);
+        gap: 8px;
+      }
+      .actions {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      input, select, button {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--text);
+        font-size: 13px;
+      }
+      button {
+        width: auto;
+        cursor: pointer;
+        background: #fff;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 6px 2px 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.2fr 0.8fr;
+        gap: 12px;
+      }
+      .table-wrap { overflow: auto; max-height: 72vh; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td {
+        font-size: 13px;
+        padding: 8px 10px;
+        border-bottom: 1px solid #e7edf3;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted);
+        position: sticky;
+        top: 0;
+        background: #f4f8fc;
+        cursor: pointer;
+      }
+      tr:hover { background: #f5faff; cursor: pointer; }
+      tr.active { background: #e8f1fb; }
+      .pager {
+        padding: 10px 12px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .pager .mini { width: 70px; }
+      .detail {
+        padding: 12px;
+        min-height: 72vh;
+      }
+      .title { margin: 0 0 8px; font-size: 16px; }
+      .kv { font-size: 13px; color: var(--muted); margin: 3px 0; }
+      .chip {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: var(--chip);
+        font-size: 12px;
+        color: #0e3d66;
+      }
+      .images {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .img-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px;
+        background: #fbfdff;
+      }
+      .img-card img {
+        width: 100%;
+        height: 140px;
+        object-fit: contain;
+        background: #fff;
+        border: 1px solid #edf2f7;
+        border-radius: 6px;
+      }
+      .img-kind { font-size: 12px; color: var(--muted); margin-top: 6px; }
+      .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+      @media (max-width: 1160px) {
+        .filters-grid { grid-template-columns: 1fr 1fr 1fr; }
+      }
+      @media (max-width: 980px) {
+        .grid { grid-template-columns: 1fr; }
+        .detail, .table-wrap { max-height: none; min-height: 40vh; }
+        .filters-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card toolbar">
+        <div class="filters-grid">
+          <input id="q" placeholder="Buscar por ID, nombre, estado, municipio..." />
+          <select id="fEstado"><option value="">Estado (todos)</option></select>
+          <select id="fEstatus"><option value="">Estatus (todos)</option></select>
+          <select id="fSexo">
+            <option value="">Sexo (todos)</option>
+            <option value="HOMBRE">HOMBRE</option>
+            <option value="MUJER">MUJER</option>
+            <option value="INDETERMINADO">INDETERMINADO</option>
+          </select>
+          <select id="fConf">
+            <option value="">Confidencial (todos)</option>
+            <option value="1">Sólo confidenciales</option>
+            <option value="0">Sólo no confidenciales</option>
+          </select>
+          <select id="sortBy">
+            <option value="id_desc">Orden: ID desc</option>
+            <option value="id_asc">Orden: ID asc</option>
+            <option value="nombre_asc">Orden: Nombre A-Z</option>
+            <option value="nombre_desc">Orden: Nombre Z-A</option>
+            <option value="fecha_desc">Orden: Fecha hechos desc</option>
+            <option value="fecha_asc">Orden: Fecha hechos asc</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button id="btnClear">Limpiar filtros</button>
+          <button id="btnPdfList" class="primary">PDF lista filtrada</button>
+          <button id="btnPdfOne" class="primary">PDF ficha seleccionada</button>
+          <label>Rango:</label>
+          <input id="rFrom" class="mini" type="number" min="1" value="1" />
+          <input id="rTo" class="mini" type="number" min="1" value="25" />
+          <button id="btnPdfRange" class="primary">PDF fichas por rango</button>
+          <div class="meta" id="meta">Cargando...</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th data-sort="id">ID</th>
+                  <th data-sort="nombre">Nombre</th>
+                  <th data-sort="estado">Estado</th>
+                  <th data-sort="estatus_victima">Estatus</th>
+                  <th>Imgs</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <button id="pPrev">Anterior</button>
+            <span id="pInfo">Página 1</span>
+            <button id="pNext">Siguiente</button>
+            <span>Por página:</span>
+            <select id="pSize" class="mini">
+              <option>10</option>
+              <option selected>25</option>
+              <option>50</option>
+              <option>100</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="detail" id="detail">
+            <p class="empty">Selecciona una ficha para ver detalle e imágenes.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        all: [],
+        filtered: [],
+        selectedKey: null,
+        page: 1,
+        pageSize: 25,
+        sortBy: "id_desc",
+      };
+
+      function safe(v) { return v ?? ""; }
+      function fullName(r) {
+        return [r.nombre, r.primer_apellido, r.segundo_apellido].filter(Boolean).join(" ").trim();
+      }
+      function d(r, key, fallback = "") {
+        const v = r?.detail?.[key];
+        return v ?? fallback;
+      }
+      function yesNo(v) {
+        const n = normalize(v);
+        if (n === "si" || n === "sí" || n === "1" || n === "true") return "Sí";
+        if (n === "no" || n === "0" || n === "false") return "No";
+        return safe(v);
+      }
+      function htmlBreakToText(v) {
+        return String(v ?? "")
+          .replace(/<br\s*\/?>/gi, "\n")
+          .replace(/<\/?[^>]+>/g, "")
+          .trim();
+      }
+      function normalize(s) { return String(s ?? "").trim().toLowerCase(); }
+      function toNum(v) {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+      }
+
+      function getSelected() {
+        return state.filtered.find((r) => r.source_key === state.selectedKey) || null;
+      }
+
+      function compareBy(sortBy, a, b) {
+        if (sortBy === "id_asc") return toNum(a.id) - toNum(b.id);
+        if (sortBy === "id_desc") return toNum(b.id) - toNum(a.id);
+        if (sortBy === "nombre_asc") return fullName(a).localeCompare(fullName(b), "es");
+        if (sortBy === "nombre_desc") return fullName(b).localeCompare(fullName(a), "es");
+        if (sortBy === "fecha_asc") return safe(a.fecha_hechos).localeCompare(safe(b.fecha_hechos), "es");
+        if (sortBy === "fecha_desc") return safe(b.fecha_hechos).localeCompare(safe(a.fecha_hechos), "es");
+        return 0;
+      }
+
+      function applyFilters() {
+        const q = normalize(document.getElementById("q").value);
+        const fEstado = normalize(document.getElementById("fEstado").value);
+        const fEstatus = normalize(document.getElementById("fEstatus").value);
+        const fSexo = normalize(document.getElementById("fSexo").value);
+        const fConf = document.getElementById("fConf").value;
+
+        state.sortBy = document.getElementById("sortBy").value;
+        state.pageSize = toNum(document.getElementById("pSize").value) || 25;
+
+        const next = state.all.filter((r) => {
+          if (fEstado && normalize(r.estado) !== fEstado) return false;
+          if (fEstatus && normalize(r.estatus_victima) !== fEstatus) return false;
+          if (fSexo && normalize(r.sexo) !== fSexo) return false;
+          if (fConf !== "" && String(toNum(r.registro_confidencial)) !== fConf) return false;
+          if (!q) return true;
+          const blob = [
+            r.id_victima_directa, r.id_vinculacion, r.nombre,
+            r.id,
+            r.primer_apellido, r.segundo_apellido, r.estado, r.municipio, r.estatus_victima, r.sexo,
+          ].join(" ").toLowerCase();
+          return blob.includes(q);
+        });
+
+        next.sort((a, b) => compareBy(state.sortBy, a, b));
+        state.filtered = next;
+
+        const selected = getSelected();
+        if (!selected) state.selectedKey = next[0]?.source_key ?? null;
+
+        const totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+        if (state.page > totalPages) state.page = totalPages;
+        if (state.page < 1) state.page = 1;
+
+        renderRows();
+        renderDetail();
+        renderMeta();
+      }
+
+      function renderMeta() {
+        const start = (state.page - 1) * state.pageSize + 1;
+        const end = Math.min(state.filtered.length, state.page * state.pageSize);
+        const totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+        document.getElementById("meta").textContent =
+          `Mostrando ${state.filtered.length} de ${state.all.length} fichas | página ${state.page}/${totalPages} | filas ${state.filtered.length ? start : 0}-${end}`;
+        document.getElementById("pInfo").textContent = `Página ${state.page} de ${totalPages}`;
+      }
+
+      function renderRows() {
+        const tbody = document.getElementById("rows");
+        tbody.innerHTML = "";
+        const start = (state.page - 1) * state.pageSize;
+        const end = start + state.pageSize;
+        const pageRows = state.filtered.slice(start, end);
+
+        for (const r of pageRows) {
+          const tr = document.createElement("tr");
+          if (state.selectedKey && state.selectedKey === r.source_key) tr.className = "active";
+          tr.innerHTML = `
+            <td>${safe(r.id)}</td>
+            <td>${fullName(r) || "(sin nombre)"}</td>
+            <td>${safe(r.estado)} / ${safe(r.municipio)}</td>
+            <td>${safe(r.estatus_victima)}</td>
+            <td>${(r.images || []).length}</td>
+          `;
+          tr.onclick = () => {
+            state.selectedKey = r.source_key;
+            renderRows();
+            renderDetail();
+          };
+          tbody.appendChild(tr);
+        }
+      }
+
+      function renderDetail() {
+        const d = document.getElementById("detail");
+        const r = getSelected();
+        if (!r) {
+          d.innerHTML = '<p class="empty">No hay ficha seleccionada.</p>';
+          return;
+        }
+        const imgs = (r.images || [])
+          .filter((img) => img.kind === "imagen")
+          .map((img) => `
+            <div class="img-card">
+              <img loading="lazy" src="../${img.file_path}" alt="${img.kind}" />
+              <div class="img-kind">${img.kind}</div>
+            </div>
+          `).join("");
+
+        d.innerHTML = `
+          <h3 class="title">${fullName(r) || "(sin nombre)"}</h3>
+          <div class="kv"><span class="chip">ID víctima: ${safe(r.id_victima_directa)}</span></div>
+          <div class="kv"><strong>Vinculación:</strong> ${safe(r.id_vinculacion)}</div>
+          <div class="kv"><strong>Sexo:</strong> ${safe(r.sexo)}</div>
+          <div class="kv"><strong>Estatus:</strong> ${safe(r.estatus_victima)}</div>
+          <div class="kv"><strong>Ubicación:</strong> ${safe(r.estado)} / ${safe(r.municipio)}</div>
+          <div class="kv"><strong>Fecha hechos:</strong> ${safe(r.fecha_hechos)}</div>
+          <div class="kv"><strong>Fecha captura:</strong> ${safe(r.fecha_captura)}</div>
+          <div class="kv"><strong>Fecha extracción:</strong> ${safe(r.fecha_extraccion)}</div>
+          <div class="kv"><strong>Confidencial:</strong> ${toNum(r.registro_confidencial) ? "Sí" : "No"}</div>
+          <div class="images">${imgs || '<p class="empty">Sin imágenes para esta ficha.</p>'}</div>
+        `;
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function openPrintWindow(title, bodyHtml) {
+        const w = window.open("", "_blank");
+        if (!w) {
+          alert("El navegador bloqueó la ventana de impresión. Habilita popups para este sitio.");
+          return;
+        }
+        w.document.write(`
+          <!doctype html>
+          <html lang="es">
+            <head>
+              <meta charset="utf-8" />
+              <title>${escapeHtml(title)}</title>
+              <style>
+                body { font-family: Arial, sans-serif; margin: 18px; color: #111; }
+                h1 { font-size: 18px; margin: 0 0 8px; }
+                h2 { font-size: 16px; margin: 0 0 6px; color: #0d3f6b; }
+                .meta { font-size: 12px; color: #444; margin-bottom: 10px; }
+                table { width: 100%; border-collapse: collapse; font-size: 11px; }
+                th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; text-align: left; }
+                th { background: #f2f2f2; }
+                .card {
+                  border: 1px solid #bcc9d6;
+                  border-radius: 8px;
+                  padding: 12px;
+                  margin: 0 0 10px;
+                  page-break-inside: avoid;
+                  background: #fff;
+                }
+                .ficha-banner {
+                  margin: -12px -12px 10px;
+                  padding: 8px 12px;
+                  background: linear-gradient(90deg, #143c61, #1e5f92);
+                  color: #fff;
+                  font-size: 11px;
+                  letter-spacing: 0.35px;
+                  text-transform: uppercase;
+                }
+                .header-row {
+                  display: flex;
+                  justify-content: space-between;
+                  gap: 12px;
+                  border-bottom: 1px solid #d9e2eb;
+                  padding-bottom: 8px;
+                  margin-bottom: 10px;
+                }
+                .id-box { font-size: 12px; color: #2c3f52; }
+                .badge {
+                  display: inline-block;
+                  padding: 2px 7px;
+                  border-radius: 999px;
+                  border: 1px solid #bcd0e3;
+                  background: #ecf4fb;
+                  font-size: 11px;
+                  margin-left: 6px;
+                }
+                .layout {
+                  display: grid;
+                  grid-template-columns: 1.1fr 0.9fr;
+                  gap: 10px;
+                }
+                .section {
+                  border: 1px solid #d6e0ea;
+                  border-radius: 6px;
+                  padding: 8px;
+                  margin-bottom: 8px;
+                }
+                .section h3 {
+                  margin: 0 0 6px;
+                  font-size: 12px;
+                  color: #224968;
+                  text-transform: uppercase;
+                  letter-spacing: 0.3px;
+                }
+                .kv {
+                  display: grid;
+                  grid-template-columns: 140px 1fr;
+                  gap: 6px;
+                  font-size: 11px;
+                  margin: 2px 0;
+                }
+                .k { color: #34566f; font-weight: bold; }
+                .v { color: #101820; word-break: break-word; }
+                .images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+                .images img { width: 160px; height: 180px; object-fit: contain; border: 1px solid #ddd; border-radius: 4px; }
+                @media print {
+                  .page-break { page-break-before: always; }
+                }
+              </style>
+            </head>
+            <body>
+              ${bodyHtml}
+            </body>
+          </html>
+        `);
+        w.document.close();
+        w.onload = () => setTimeout(() => w.print(), 250);
+      }
+
+      function pdfFilteredList() {
+        const rows = state.filtered.map((r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${escapeHtml(safe(r.id))}</td>
+            <td>${escapeHtml(safe(r.id_victima_directa))}</td>
+            <td>${escapeHtml(fullName(r))}</td>
+            <td>${escapeHtml(safe(r.estado))}</td>
+            <td>${escapeHtml(safe(r.municipio))}</td>
+            <td>${escapeHtml(safe(r.estatus_victima))}</td>
+            <td>${escapeHtml(safe(r.sexo))}</td>
+          </tr>
+        `).join("");
+
+        openPrintWindow(
+          "RNPDNO - Lista Filtrada",
+          `
+            <h1>RNPDNO - Lista filtrada</h1>
+            <div class="meta">Total fichas: ${state.filtered.length}</div>
+            <table>
+              <thead>
+                <tr><th>#</th><th>ID DB</th><th>ID ficha</th><th>Nombre</th><th>Estado</th><th>Municipio</th><th>Estatus</th><th>Sexo</th></tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          `
+        );
+      }
+
+      function fichaCardHtml(r) {
+        const imgs = (r.images || [])
+          .filter((img) => img.kind === "imagen")
+          .map((img) => `<img src="${escapeHtml(new URL("../" + img.file_path, window.location.href).href)}" alt="imagen" />`)
+          .join("");
+        const conf = toNum(r.registro_confidencial) ? "Sí" : "No";
+        const publicar = toNum(r.publicar_ficha) ? "Sí" : "No";
+        const fichaId = safe(r.id_victima_directa) || safe(d(r, "IDvictimadirecta")) || safe(r.source_key);
+        const mediaFiliacion = escapeHtml(htmlBreakToText(d(r, "MediaFiliacion")));
+        const senas = escapeHtml(htmlBreakToText(d(r, "SanaParticular")));
+        const prendas = escapeHtml(htmlBreakToText(d(r, "PrendasDeVestir")));
+        return `
+          <div class="card">
+            <div class="ficha-banner">Ficha de Búsqueda de Persona Desaparecida o No Localizada</div>
+            <div class="header-row">
+              <div>
+                <h2>${escapeHtml(fullName(r) || "(sin nombre)")}</h2>
+                <div class="id-box">
+                  ID ficha: <strong>${escapeHtml(fichaId)}</strong>
+                  <span class="badge">ID DB ${escapeHtml(safe(r.id))}</span>
+                </div>
+              </div>
+              <div class="id-box">
+                <div><strong>Estatus:</strong> ${escapeHtml(safe(r.estatus_victima))}</div>
+                <div><strong>Confidencial:</strong> ${conf}</div>
+              </div>
+            </div>
+            <div class="layout">
+              <div>
+                <div class="section">
+                  <h3>Identificación</h3>
+                  <div class="kv"><div class="k">Sexo</div><div class="v">${escapeHtml(safe(r.sexo))}</div></div>
+                  <div class="kv"><div class="k">Fecha nacimiento</div><div class="v">${escapeHtml(safe(r.fecha_nacimiento) || safe(d(r, "fechanacimiento")))}</div></div>
+                  <div class="kv"><div class="k">Edad actual</div><div class="v">${escapeHtml(safe(r.edad_actual) || safe(d(r, "edadActual")))}</div></div>
+                  <div class="kv"><div class="k">Edad al hecho</div><div class="v">${escapeHtml(safe(d(r, "edadHechos")))}</div></div>
+                  <div class="kv"><div class="k">Nacionalidad</div><div class="v">${escapeHtml(safe(d(r, "Nacionalidad")))}</div></div>
+                  <div class="kv"><div class="k">Lugar nacimiento</div><div class="v">${escapeHtml(safe(d(r, "lugarnacimiento")))}</div></div>
+                  <div class="kv"><div class="k">ID vinculación</div><div class="v">${escapeHtml(safe(r.id_vinculacion))}</div></div>
+                </div>
+                <div class="section">
+                  <h3>Ubicación y Temporalidad</h3>
+                  <div class="kv"><div class="k">Estado</div><div class="v">${escapeHtml(safe(r.estado))}</div></div>
+                  <div class="kv"><div class="k">Municipio</div><div class="v">${escapeHtml(safe(r.municipio))}</div></div>
+                  <div class="kv"><div class="k">Estado hecho</div><div class="v">${escapeHtml(safe(d(r, "estadoHecho")))}</div></div>
+                  <div class="kv"><div class="k">Municipio hecho</div><div class="v">${escapeHtml(safe(d(r, "municipioHecho")))}</div></div>
+                  <div class="kv"><div class="k">Fecha hechos</div><div class="v">${escapeHtml(safe(r.fecha_hechos) || safe(d(r, "fechahechos")) || safe(d(r, "ffechahechos")))}</div></div>
+                  <div class="kv"><div class="k">Fecha percato</div><div class="v">${escapeHtml(safe(r.fecha_percato) || safe(d(r, "fechapercato")) || safe(d(r, "ffechapercato")))}</div></div>
+                  <div class="kv"><div class="k">Fecha captura</div><div class="v">${escapeHtml(safe(r.fecha_captura))}</div></div>
+                </div>
+                <div class="section">
+                  <h3>Administrativo</h3>
+                  <div class="kv"><div class="k">Dependencia origen</div><div class="v">${escapeHtml(safe(r.dependencia_origen) || safe(d(r, "PertenenciaDependenicaOrigen")))}</div></div>
+                  <div class="kv"><div class="k">Canalización</div><div class="v">${escapeHtml(safe(d(r, "PertenenciaPorCanalizacion")))}</div></div>
+                  <div class="kv"><div class="k">Publicar ficha</div><div class="v">${publicar}</div></div>
+                  <div class="kv"><div class="k">Fecha extracción</div><div class="v">${escapeHtml(safe(r.fecha_extraccion))}</div></div>
+                </div>
+                <div class="section">
+                  <h3>Características</h3>
+                  <div class="kv"><div class="k">Habla español</div><div class="v">${escapeHtml(yesNo(d(r, "hablaespaniol")))}</div></div>
+                  <div class="kv"><div class="k">Tiene discapacidad</div><div class="v">${escapeHtml(yesNo(d(r, "TieneDiscapacidad")))}</div></div>
+                  <div class="kv"><div class="k">Tipo discapacidad</div><div class="v">${escapeHtml(safe(d(r, "TipoDiscapacidad")))}</div></div>
+                  <div class="kv"><div class="k">Sólo búsqueda</div><div class="v">${escapeHtml(yesNo(d(r, "SoloBusqueda")))}</div></div>
+                </div>
+                <div class="section">
+                  <h3>Domicilio / Referencia</h3>
+                  <div class="kv"><div class="k">Asentamiento</div><div class="v">${escapeHtml(safe(d(r, "nombreasentamiento")))}</div></div>
+                  <div class="kv"><div class="k">Calle</div><div class="v">${escapeHtml(safe(d(r, "calle")))}</div></div>
+                  <div class="kv"><div class="k">No. exterior</div><div class="v">${escapeHtml(safe(d(r, "noexterior")))}</div></div>
+                  <div class="kv"><div class="k">No. interior</div><div class="v">${escapeHtml(safe(d(r, "nointerior")))}</div></div>
+                  <div class="kv"><div class="k">Código postal</div><div class="v">${escapeHtml(safe(d(r, "codigopostal")))}</div></div>
+                </div>
+                <div class="section">
+                  <h3>Media Filiación</h3>
+                  <div class="v" style="white-space: pre-wrap;">${mediaFiliacion || "Sin dato"}</div>
+                </div>
+                <div class="section">
+                  <h3>Señas Particulares</h3>
+                  <div class="v" style="white-space: pre-wrap;">${senas || "Sin dato"}</div>
+                </div>
+                <div class="section">
+                  <h3>Prendas de Vestir</h3>
+                  <div class="v" style="white-space: pre-wrap;">${prendas || "Sin dato"}</div>
+                </div>
+              </div>
+              <div>
+                <div class="section">
+                  <h3>Evidencia Fotográfica</h3>
+                  <div class="images">${imgs || "<em>Sin imágenes</em>"}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function pdfSelected() {
+        const r = getSelected();
+        if (!r) {
+          alert("No hay ficha seleccionada.");
+          return;
+        }
+        openPrintWindow("RNPDNO - Ficha Individual", `<h1>RNPDNO - Ficha individual</h1>${fichaCardHtml(r)}`);
+      }
+
+      function pdfRange() {
+        if (!state.filtered.length) {
+          alert("No hay fichas filtradas.");
+          return;
+        }
+        let from = toNum(document.getElementById("rFrom").value);
+        let to = toNum(document.getElementById("rTo").value);
+        if (from < 1) from = 1;
+        if (to < 1) to = 1;
+        if (from > to) [from, to] = [to, from];
+        if (from > state.filtered.length) from = state.filtered.length;
+        if (to > state.filtered.length) to = state.filtered.length;
+
+        const subset = state.filtered.slice(from - 1, to);
+        const cards = subset.map((r, i) => `${i ? '<div class="page-break"></div>' : ""}${fichaCardHtml(r)}`).join("");
+
+        openPrintWindow(
+          "RNPDNO - Fichas por Rango",
+          `<h1>RNPDNO - Fichas por rango</h1><div class="meta">Rango ${from}-${to} | Total ${subset.length}</div>${cards}`
+        );
+      }
+
+      function populateFilterOptions() {
+        const estados = [...new Set(state.all.map((r) => safe(r.estado).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+        const estatus = [...new Set(state.all.map((r) => safe(r.estatus_victima).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+
+        const estadoSel = document.getElementById("fEstado");
+        const estatusSel = document.getElementById("fEstatus");
+        for (const e of estados) estadoSel.append(new Option(e, e));
+        for (const e of estatus) estatusSel.append(new Option(e, e));
+      }
+
+      async function fetchRecordsPayload() {
+        const apiRes = await fetch("/api/records");
+        if (!apiRes.ok) {
+          throw new Error("No se pudo cargar /api/records. Asegúrate de ejecutar `serve-viewer`.");
+        }
+        return await apiRes.json();
+      }
+
+      async function init() {
+        const data = await fetchRecordsPayload();
+        state.all = data.records || [];
+        populateFilterOptions();
+        applyFilters();
+
+        document.getElementById("q").addEventListener("input", () => { state.page = 1; applyFilters(); });
+        document.getElementById("fEstado").addEventListener("change", () => { state.page = 1; applyFilters(); });
+        document.getElementById("fEstatus").addEventListener("change", () => { state.page = 1; applyFilters(); });
+        document.getElementById("fSexo").addEventListener("change", () => { state.page = 1; applyFilters(); });
+        document.getElementById("fConf").addEventListener("change", () => { state.page = 1; applyFilters(); });
+        document.getElementById("sortBy").addEventListener("change", applyFilters);
+        document.getElementById("pSize").addEventListener("change", () => { state.page = 1; applyFilters(); });
+
+        document.getElementById("pPrev").addEventListener("click", () => {
+          if (state.page > 1) { state.page -= 1; renderRows(); renderMeta(); }
+        });
+        document.getElementById("pNext").addEventListener("click", () => {
+          const totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+          if (state.page < totalPages) { state.page += 1; renderRows(); renderMeta(); }
+        });
+
+        document.getElementById("btnClear").addEventListener("click", () => {
+          document.getElementById("q").value = "";
+          document.getElementById("fEstado").value = "";
+          document.getElementById("fEstatus").value = "";
+          document.getElementById("fSexo").value = "";
+          document.getElementById("fConf").value = "";
+          document.getElementById("sortBy").value = "id_desc";
+          state.page = 1;
+          applyFilters();
+        });
+
+        document.getElementById("btnPdfList").addEventListener("click", pdfFilteredList);
+        document.getElementById("btnPdfOne").addEventListener("click", pdfSelected);
+        document.getElementById("btnPdfRange").addEventListener("click", pdfRange);
+      }
+
+      init().catch((err) => {
+        document.getElementById("meta").textContent = "Error cargando datos del viewer";
+        console.error(err);
+      });
+    </script>
+  </body>
+</html>
