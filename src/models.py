@@ -10,6 +10,7 @@ class ImageRecord:
 
     id_victima_directa: str
     image_kind: str
+    image_class: str
     mime_type: str
     file_path: str
     sha256: str

@@ -123,3 +123,26 @@ El viewer consulta siempre la base de datos actual (no usa JSON estático).
 - El estado de paginación para `--resume` se guarda en `extractor_state` dentro de SQLite.
 - Logs: consola y archivo en `RNPDNO_LOG_FILE`.
 - En modo cifrado RNPDNO, el cliente genera automáticamente los parámetros cifrados observados en HAR para `/api/t`, `/api/p` y `/api/pdf`.
+
+## 10) Transferir DB + imágenes a otro servidor
+
+Crear bundle en el servidor origen:
+
+```bash
+cd rnpdno-extractor
+./scripts/create_transfer_bundle.sh
+```
+
+Salida esperada:
+
+- `data/exports/rnpdno_transfer_bundle_YYYYMMDD_HHMMSS.tar.gz`
+- `data/exports/rnpdno_transfer_bundle_YYYYMMDD_HHMMSS.tar.gz.sha256`
+
+En servidor destino:
+
+```bash
+tar -xzf rnpdno_transfer_bundle_YYYYMMDD_HHMMSS.tar.gz
+cd rnpdno_transfer_bundle
+chmod +x merge_bundle_into_project.sh
+./merge_bundle_into_project.sh --project-dir /ruta/rnpdno_downloader
+```

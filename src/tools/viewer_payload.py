@@ -64,6 +64,7 @@ def fetch_images_by_victim(
             SELECT
               id_victima_directa,
               image_kind,
+              image_class,
               mime_type,
               file_path,
               sha256,
@@ -83,6 +84,7 @@ def fetch_images_by_victim(
         grouped.setdefault(victim_id, []).append(
             {
                 "kind": row["image_kind"],
+                "class": row["image_class"],
                 "mime_type": row["mime_type"],
                 "file_path": row["file_path"],
                 "sha256": row["sha256"],

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 from functools import partial
@@ -10,6 +11,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+from openpyxl import Workbook
 
 from src.tools.viewer_payload import build_viewer_record, fetch_images_by_victim
 
@@ -73,6 +76,40 @@ def build_records_payload(db_path: Path, limit: int | None = None) -> dict[str, 
     }
 
 
+def build_records_xlsx(db_path: Path, source_keys: list[str]) -> tuple[bytes, str]:
+    """Genera un XLSX con todas las columnas de `records` para las fichas filtradas."""
+    con = sqlite3.connect(db_path)
+    con.row_factory = sqlite3.Row
+
+    columns = [
+        row["name"]
+        for row in con.execute("PRAGMA table_info(records)").fetchall()
+    ]
+
+    if source_keys:
+        placeholders = ",".join("?" for _ in source_keys)
+        rows = con.execute(
+            f"SELECT * FROM records WHERE source_key IN ({placeholders})",
+            tuple(source_keys),
+        ).fetchall()
+        order_map = {source_key: index for index, source_key in enumerate(source_keys)}
+        ordered_rows = sorted(rows, key=lambda row: order_map.get(row["source_key"], len(order_map)))
+    else:
+        ordered_rows = con.execute("SELECT * FROM records ORDER BY id DESC").fetchall()
+
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("records")
+    ws.append(columns)
+    for row in ordered_rows:
+        ws.append([row[column] for column in columns])
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    con.close()
+
+    return stream.getvalue(), "rnpdno_records_filtered.xlsx"
+
+
 class ViewerRequestHandler(SimpleHTTPRequestHandler):
     """Handler HTTP con endpoints API + estáticos del proyecto."""
     db_path: Path | None = None
@@ -100,6 +137,42 @@ class ViewerRequestHandler(SimpleHTTPRequestHandler):
             return
 
         super().do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802
+        """Acepta exportaciones que necesitan payload JSON desde el viewer."""
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/export/records.xlsx":
+            self.send_error(HTTPStatus.NOT_FOUND, "Ruta no encontrada")
+            return
+
+        if not self.db_path:
+            self._send_json({"error": "db_path no configurado en servidor"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
+
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw_body = self.rfile.read(length) if length > 0 else b"{}"
+
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except json.JSONDecodeError:
+            self._send_json({"error": "JSON inválido"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        source_keys = payload.get("source_keys", [])
+        if not isinstance(source_keys, list) or any(not isinstance(item, str) for item in source_keys):
+            self._send_json({"error": "source_keys debe ser lista de strings"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        data, filename = build_records_xlsx(self.db_path, source_keys)
+        self.send_response(HTTPStatus.OK)
+        self.send_header(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _send_json(self, payload: dict[str, Any], status: int = HTTPStatus.OK) -> None:
         """Envía respuesta JSON UTF-8 con status HTTP configurable."""

@@ -173,6 +173,7 @@
         </div>
         <div class="actions">
           <button id="btnClear">Limpiar filtros</button>
+          <button id="btnExcel" class="primary">Excel registros filtrados</button>
           <button id="btnPdfList" class="primary">PDF lista filtrada</button>
           <button id="btnPdfOne" class="primary">PDF ficha seleccionada</button>
           <label>Rango:</label>
@@ -512,6 +513,35 @@
         );
       }
 
+      async function exportFilteredExcel() {
+        if (!state.filtered.length) {
+          alert("No hay fichas filtradas para exportar.");
+          return;
+        }
+
+        const res = await fetch("/api/export/records.xlsx", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source_keys: state.filtered.map((r) => r.source_key),
+          }),
+        });
+
+        if (!res.ok) {
+          throw new Error("No se pudo generar el archivo Excel.");
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `rnpdno_records_filtered_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
       function fichaCardHtml(r) {
         const imgs = (r.images || [])
           .filter((img) => img.kind === "imagen")
@@ -689,6 +719,12 @@
           applyFilters();
         });
 
+        document.getElementById("btnExcel").addEventListener("click", () => {
+          exportFilteredExcel().catch((err) => {
+            alert("Error generando Excel.");
+            console.error(err);
+          });
+        });
         document.getElementById("btnPdfList").addEventListener("click", pdfFilteredList);
         document.getElementById("btnPdfOne").addEventListener("click", pdfSelected);
         document.getElementById("btnPdfRange").addEventListener("click", pdfRange);

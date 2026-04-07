@@ -28,6 +28,11 @@ EXCLUDED_IMAGE_KINDS = {
 }
 
 
+def classify_image_kind(image_kind: str) -> str:
+    """Clasifica una imagen como útil (`person`) o decorativa (`decorative`)."""
+    return "decorative" if image_kind in EXCLUDED_IMAGE_KINDS else "person"
+
+
 def parse_data_uri(data_uri: str) -> tuple[str, bytes]:
     """Parsea y valida data URI base64 (retorna mime + bytes)."""
     if not isinstance(data_uri, str):
@@ -51,6 +56,7 @@ class ImageService:
         """Guarda imagen solo si cambió (control por hash)."""
         mime_type, data = parse_data_uri(data_uri)
         extension = IMAGE_EXTENSION_BY_MIME.get(mime_type, ".bin")
+        image_class = classify_image_kind(image_kind)
 
         target_dir = self.images_dir / id_victima_directa
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -64,6 +70,7 @@ class ImageService:
                 return ImageRecord(
                     id_victima_directa=id_victima_directa,
                     image_kind=image_kind,
+                    image_class=image_class,
                     mime_type=mime_type,
                     file_path=str(file_path),
                     sha256=new_hash,
@@ -73,6 +80,7 @@ class ImageService:
         return ImageRecord(
             id_victima_directa=id_victima_directa,
             image_kind=image_kind,
+            image_class=image_class,
             mime_type=mime_type,
             file_path=str(file_path),
             sha256=new_hash,
@@ -83,7 +91,7 @@ class ImageService:
         """Extrae únicamente campos de imagen útiles desde `detail`."""
         out: dict[str, str] = {}
         for key, value in detail.items():
-            if key in EXCLUDED_IMAGE_KINDS:
+            if classify_image_kind(key) != "person":
                 continue
             if not isinstance(value, str):
                 continue

@@ -59,6 +59,7 @@ class Database:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 id_victima_directa TEXT NOT NULL,
                 image_kind TEXT NOT NULL,
+                image_class TEXT NOT NULL DEFAULT 'person',
                 mime_type TEXT NOT NULL,
                 file_path TEXT NOT NULL,
                 sha256 TEXT NOT NULL,
@@ -72,7 +73,35 @@ class Database:
             );
             """
         )
+        self._migrate_images_table()
         self.conn.commit()
+
+    def _migrate_images_table(self) -> None:
+        """Agrega columnas nuevas sin requerir recrear la base existente."""
+        columns = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(images)").fetchall()
+        }
+        if "image_class" not in columns:
+            self.conn.execute(
+                "ALTER TABLE images ADD COLUMN image_class TEXT NOT NULL DEFAULT 'person'"
+            )
+            self.conn.execute(
+                """
+                UPDATE images
+                SET image_class = CASE
+                    WHEN image_kind IN (
+                        'pleca_segob',
+                        'imagen_tabla',
+                        'imagen_icono',
+                        'imagen_header',
+                        'imagen_lista'
+                    ) THEN 'decorative'
+                    ELSE 'person'
+                END
+                WHERE image_class IS NULL OR image_class = ''
+                """
+            )
 
     def get_last_page(self) -> int:
         """Estado de paginación para reanudar extracción con `--resume`."""
@@ -181,10 +210,11 @@ class Database:
         self.conn.execute(
             """
             INSERT INTO images(
-                id_victima_directa, image_kind, mime_type, file_path, sha256, fecha_extraccion
+                id_victima_directa, image_kind, image_class, mime_type, file_path, sha256, fecha_extraccion
             )
-            VALUES(?, ?, ?, ?, ?, ?)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id_victima_directa, image_kind) DO UPDATE SET
+                image_class=excluded.image_class,
                 mime_type=excluded.mime_type,
                 file_path=excluded.file_path,
                 sha256=excluded.sha256,
@@ -193,6 +223,7 @@ class Database:
             (
                 image.id_victima_directa,
                 image.image_kind,
+                image.image_class,
                 image.mime_type,
                 image.file_path,
                 image.sha256,
